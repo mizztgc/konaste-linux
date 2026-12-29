@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-VERSION='0.2.6'
+VERSION='0.3'
 #
 # Konaste Linux: A Bash script for installing and playing KONAMI Amusement Game
 # Station (Konaste) games on Linux-based operating systems, using Wine.
@@ -88,12 +88,12 @@ show_help() {
 		echo -e "\n\033[1mFlags: \033[0m"
 		echo -e "  --silent            Skip the game installer and use defaults "
 		if [[ -x "${GAMESCOPE}" ]]; then
-			echo -e "  --gamescope         Run through Valve's gamescope compositor"
+			echo -e "  --gamescope         Run game through Valve's gamescope compositor"
 		fi
 		echo -e "  --wine-vd           Run through Wine's virtual desktop"
 		echo -e "\n\033[1mThe following flags are experimental and can break things:\033[0m"
-		echo -e "  --disable-dxvk      Use Wine's built-in DirectX libraries instead of DXVK"
-		echo -e "  --disable-loopback  Do not enable the virtual output workaround for some games"
+		echo -e "  --no-dxvk           Use Wine's built-in DirectX libraries instead of DXVK"
+		echo -e "  --no-loopback       Do not enable the virtual output workaround for some games"
 		echo -e "  --wayland           Run Wine with the Wayland driver instead of X11 "
 		echo -e "\n\nFor a list of usable game IDs, run the following:"
 		echo -e "  \033[1m\$ $(basename -- $0) help \033[4mgameid\033[0m"
@@ -105,7 +105,7 @@ show_help() {
 ####################################################################################################
 ####################################################################################################
 
-parse_flags() {
+function parse_flags() {
 	[[ $# -eq 0 ]] && {
 		log error "No arguments provided. Type \033[1mkonaste help\033[0m for a list of commands"
 		exit 1
@@ -158,12 +158,12 @@ parse_flags() {
 				;;
 			# Install Flags
 			--silent) silentInstall=1 ;;
-			# Gameplay flags
 			--wine-vd) useWineVD=1 ;;
 			--gamescope) useGamescope=1 ;;
-			# DANGER flags:
-			--disable-dxvk) noDXVK=1 ;;
-			--disable-loopback) noLoopback=1 ;;
+			--wayland) useWayland=1 ;;
+			--no-dxvk) noDXVK=1 ;;
+			--no-loopback) loopbackMode=0 ;;
+			--force-loopback) loopbackMode=2 ;;
 			# Unknown.
 			--*) log error "Unknown flag: $1" && exit 1 ;;
 			*) log error "Unknown command: $1" && exit 1 ;;
@@ -171,6 +171,27 @@ parse_flags() {
 
 		shift
 	done
+
+	if [[ $KL_USE_GAMESCOPE -eq 1 ]]; then
+		if [[ ! -x "${GAMESCOPE}" ]]; then
+			log warning "Failed to locate gamescope in PATH"
+			useGamescope=0
+		else
+			useGamescope=1
+		fi
+
+		unset KL_USE_GAMESCOPE
+	fi
+
+	if [[ ! -z $KL_LOOPBACK_MODE ]]; then
+		case $KL_LOOPBACK_MODE in
+			0)   loopbackMode=0 ;;
+			2)   loopbackMode=2 ;;
+			1|*) loopbackMode=1 ;;
+		esac
+
+		unset KL_LOOPBACK_MODE
+	fi
 }
 
 ####################################################################################################
@@ -308,6 +329,10 @@ function get_launcher_for_game() {
 	return 1
 }
 
+function get_wine_version() {
+	"${WINE}" --version | grep -Eo '[0-9]{1,}\.[0-9]{1,}'
+}
+
 function get_title() {
 	# This function is to get a proper localized title for the game
 	[[ -z "$toPlay" ]] && return 1
@@ -350,7 +375,6 @@ function get_game_information() {
 			SIMPLE_NAME="sdvx-exceedgear"
 			INSTALLER_LINK="https://dks1q2aivwkd6.cloudfront.net/vi/installer/sdvx_installer_2022011800.msi"
 			LAUNCH_PAGE="https://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=sdvx"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.sdvx'
 			;;
 		ddr)
@@ -359,7 +383,6 @@ function get_game_information() {
 			SIMPLE_NAME="ddr-gp"
 			INSTALLER_LINK="https://d2el0dli9l0x2p.cloudfront.net/installer/ddr_installer_2022012601.msi"
 			LAUNCH_PAGE="http://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=ddr"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.ddr'
 			;;
 		gitadora)
@@ -369,7 +392,6 @@ function get_game_information() {
 			SIMPLE_NAME="gitadora"
 			INSTALLER_LINK="https://d1omkh45tn6edw.cloudfront.net/inst/GITADORA_installer.msi"
 			LAUNCH_PAGE="http://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=gitadora"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.gitadora'
 			;;
 		nostalgia)
@@ -379,7 +401,6 @@ function get_game_information() {
 			SIMPLE_NAME="nostalgia"
 			INSTALLER_LINK="https://d26kzmeiv4899f.cloudfront.net/installer/NOSTALGIA_installer.msi"
 			LAUNCH_PAGE="http://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=NOSTALGIA"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.nostalgia'
 			;;
 		popn)
@@ -388,7 +409,6 @@ function get_game_information() {
 			SIMPLE_NAME="popn"
 			INSTALLER_LINK="https://d1twxdn5j8sbm3.cloudfront.net/installer/popn_installer_2021021801.msi"
 			LAUNCH_PAGE="https://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=popn-music"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.popn-music'
 			;;
 		bombergirl)
@@ -398,7 +418,6 @@ function get_game_information() {
 			SIMPLE_NAME="bombergirl"
 			INSTALLER_LINK="https://d1q1iflay6y5jj.cloudfront.net/Installer/2021122200_b37bc853/BomberGirl_Installer.msi"
 			LAUNCH_PAGE="https://p.eagate.573.jp/game/konasteapp/API/login/login.html?game_id=bomber-girl"
-			LAUNCHER_NAME='launcher'
 			URI='konaste.bomber-girl'
 			;;
 		*)
@@ -415,7 +434,7 @@ function get_game_information() {
 		simple) 	echo -n "${SIMPLE_NAME}" ;;
 		installer)	echo -n "${INSTALLER_LINK}" ;;
 		webpage)	echo -n "${LAUNCH_PAGE}" ;;
-		launcher)	echo -n "${LAUNCHER_NAME}" ;;
+		launcher)	echo -n "${LAUNCHER_NAME:-launcher}" ;;
 		uri)		echo -n "${URI}" ;;
 		*) ;;
 	esac
@@ -424,11 +443,48 @@ function get_game_information() {
 	return 0
 }
 
+function create_loopback_device() {
+	# loopbackMode:
+	# - 0 = do not create loopback device
+	# - 1 = create loopback device, if necessary
+	# - 2 = force create loopback device
+	if [[ $loopbackMode -ne 0 ]]; then
+		if [[ -z "${PW_LOOPBACK}" ]]; then
+			log error "Missing PipeWire executable: pw-loopback"
+
+			MISSING_PWLOOPBACK="Konaste Linux was unable to find <tt>pw-loopback</tt>, which is necessary for creating a virtual audio output (loopback device) for certain games."
+			"${ZENITY}" --error \
+				--title "ERROR" \
+				--width 400 \
+				--text "${MISSING_PWLOOPBACK}"
+			exit 14
+		fi
+
+		local sRate=$("${PACTL}" info | grep -Eo '[0-9]{4,}Hz' | tr -dc '[:digit:]')
+		if [[ "$sRate" -ne 44100 ]]; then
+			log info "Audio sample rate detected at ${sRate}Hz. Creating loopback device..."
+			"${PW_LOOPBACK}" -m '[ FL FR ]' --capture-props='media.class=Audio/Sink node.name=konaste node.description=Konaste audio.rate=44100' &
+			local lPid=$! exSt=$?
+			if [[ $exSt -eq 0 ]]; then
+				export LOOPBACK_PID=$lPid
+				export PULSE_SINK=konaste
+				log ok "Loopback device successfully created (PID: $lPid)"
+				return 0
+			else
+				log error "Failed to create loopback device..."
+				return 1
+			fi
+		else
+			log info "Audio sample rate detected at 44100Hz. Not creating loopback device..."
+		fi
+	fi
+}
+
 ####################################################################################################
 ####################################################################################################
 ####################################################################################################
 
-prepare_wineprefix() {
+function prepare_wineprefix() {
 	# Check if Wine exists
 	if [[ ! -x "${WINE}" ]]; then
 		log error "wine was not found in PATH. Cannot initialize/update Wine prefix."
@@ -444,11 +500,12 @@ prepare_wineprefix() {
 
 	# Create the Wine prefix if it does not exist
 	mkdir -pv "${WINEPREFIX}" || true
+	mkdir -pv "${WINEPREFIX}"/.konastelinux || true
 	cd "${WINEPREFIX}"
 
 	"${WINESERVER}" -p # Starts the Wine server and makes it persistent for 5 seconds after the last application closes
 
-	if [[ "$cmd" == 'update' ]]; then
+	if [[ "$1" == 'u' ]]; then
 		if [[ ! -e "${WINEPREFIX}" && ! -f "${WINEPREFIX}/system.reg" ]]; then
 			log error "Prefix has not been initialized. Please run \033[1mkonaste init\033[0m"
 			WINEPREFIX_UPDATE_NOT_INIT="Konaste Linux was unable to update the Wine prefix at <tt>${WINEPREFIX}</tt> because it has not yet been initialized. Please run <tt>konaste init</tt> instead of <tt>konaste update</tt>."
@@ -459,7 +516,7 @@ prepare_wineprefix() {
 			exit 7
 		fi
 
-		local _klVer="$(cat .klver || true)"
+		local _klVer="$(cat .konastelinux/klver || true)"
 		if [[ "$_klVer" == "${VERSION}" ]]; then
 			PREFIX_REDO_UPDATE="The Wine prefix at <tt>${WINEPREFIX}</tt> is already up to date. Do you want to update it anyways?"
 
@@ -475,9 +532,9 @@ prepare_wineprefix() {
 
 		log info "Updating prefix at \033[1m${WINEPREFIX}\033[0m..."
 		"${WINEBOOT}" -u
-	elif [[ "$cmd" == 'init' ]]; then
+	else
 		if [[ ! -e "${WINEPREFIX}" && ! -f "${WINEPREFIX}/system.reg" ]]; then
-			log info "Wine prefix at ${WINEPREFIX} was not found. Creating one now..." >&2
+			log info "Initializing prefix..." >&2
 			"${WINEBOOT}" -i
 		else
 			log warning "Existing Wine prefix detected."
@@ -487,6 +544,7 @@ prepare_wineprefix() {
 
 	local DXVK_LINK="https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz"
 	local VCR2010_LINK="https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe"
+	local DX_RUNTIME_LINK="https://download.microsoft.com/download/8/4/a/84a35bf1-dafe-4ae8-82af-ad2ae20b6b14/directx_Jun2010_redist.exe"
 
 	# Add the fonts so Japanese/Chinese characters render properly
 	# Distros are pretty weird with how they package fonts, especially the Noto CJK ones
@@ -522,7 +580,7 @@ prepare_wineprefix() {
 	cd "${WINEPREFIX}/drive_c"
 
 	# might be redundant since wine already bundles a version of vcr2010
-	if [[ "$cmd" != 'update' ]]; then
+	if [[ "$1" != 'u' ]]; then
 		log info 'Downloading Microsoft Visual C++ Redist 2010...' >&2
 		"${WGET}" -t 3 -O "${WINEPREFIX}/drive_c/$(basename -- $VCR2010_LINK)" "$VCR2010_LINK"
 		if [[ $? -ne 0 ]]; then
@@ -597,37 +655,48 @@ prepare_wineprefix() {
 		"${WINE}" reg add 'HKCU\SOFTWARE\Wine\DllOverrides' /v 'msvcr100' /d 'native' /f > /dev/null
 		"${WINE}" reg add 'HKCU\SOFTWARE\Wine\DllOverrides' /v 'msvcp100' /d 'native' /f > /dev/null
 		"${WINE}" reg add 'HKCU\SOFTWARE\Wine\DllOverrides' /v 'vcomp100' /d 'native' /f > /dev/null
-
-		# Clean up remaining files
-		rm -rf dxvk-*
 	fi
+
+	mkdir -p dxruntime
+	log info "Downloading DirectX runtimes..."
+	"${WGET}" -t 3 -O "${WINEPREFIX}/drive_c/$(basename -- $DX_RUNTIME_LINK)" "${DX_RUNTIME_LINK}"
+	if [[ $? -ne 0 ]]; then
+		log error "Failed to download Microsoft Visual C++ Redist 2010!"
+
+		DXRUNTIME_DOWNLOAD_FAILURE="Konaste Linux has failed to download the installer for the <b>DirectX 9.0c runtime bundle</b>."
+		"${ZENITY}" --error \
+			--title "Failed to Initialize Prefix" \
+			--width 400 \
+			--text "${DXRUNTIME_DOWNLOAD_FAILURE}" 2>/dev/null
+
+		"${WINESERVER}" -k
+		exit 4
+	fi
+	log info "Unpacking DirectX runtimes..."
+	"${WINE}" 'C:\\directx_Jun2010_redist.exe' '/Q' '/T:C:\\dxruntime\\' '/C'
+	log info "Installing DirectX runtimes..."
+	"${WINE}" 'C:\\dxruntime\\DXSETUP.exe' '/silent'
 
 	log info "Creating additional registry keys..." >&2
-	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\X11 Driver' /v 'UseXRandR' /t 'REG_SZ' /d 'Y' /f '/reg:64' > /dev/null            # Use xrandr on X11 to change resolution + refresh if needed
-	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\Drivers' /v 'Graphics' /t 'REG_SZ' /d 'wayland,x11' /f '/reg:64' > /dev/null      # Use Wayland by default instead of X11
-	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\FileOpenAssociations' /v 'Enable' /d 'N' /f > /dev/null                           # Stop Wine from creating desktop & mime entries
-	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\Explorer\Desktops' /v 'Konaste' /d '1920x1080' /f > /dev/null                     # Virtual desktop for --wine-vd
+	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\X11 Driver' /v 'UseXRandR' /t 'REG_SZ' /d 'Y' /f '/reg:64' > /dev/null        # Use xrandr on X11 to change resolution + refresh if needed
+	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\Drivers' /v 'Graphics' /t 'REG_SZ' /d 'wayland,x11' /f '/reg:64' > /dev/null  # Use Wayland by default instead of X11
+	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\FileOpenAssociations' /v 'Enable' /d 'N' /f > /dev/null                       # Stop Wine from creating desktop & mime entries
+	"${WINE}" reg add 'HKCU\SOFTWARE\Wine\Explorer\Desktops' /v 'Konaste' /d '1920x1080' /f > /dev/null                 # Virtual desktop for --wine-vd
+	"${WINE}" reg add /v 'DisableGstByteStreamHandler' /t 'REG_DWORD' /d 1 /f '/reg:64' > /dev/null                     # Uses ffmpeg instead of gstreamer as Media Foundation backend
 
+	log info "Cleaning up..."
+	"${WINESERVER}" -k15
+	rm -rf dxruntime/ $(basename -- "${DX_RUNTIME_LINK}") dxvk-*
+	sleep 2
 
-	# Officially introduced in Wine 10.0 to use ffmpeg over gstreamer for Media Foundation libraries.
-	# Currently disabled due to an audio bug in beatmania IIDX INFINITAS involving songs that utilize the new
-	# audio container (some CANNON BALLERS & Rootage songs, and all HEROIC VERSE, BISTROVER, CastHour, and RESIDENT songs).
-	"${WINE}" reg add /v 'DisableGstByteStreamHandler' /t 'REG_DWORD' /d 0 /f '/reg:64' > /dev/null
+	echo "${VERSION}" > "${WINEPREFIX}"/.konastelinux/klver
+	echo $("${WINE}" --version) > "${WINEPREFIX}"/.konastelinux/winever
 
-	echo "${VERSION}" > "${WINEPREFIX}"/.klver
-
-	if [[ "$cmd" == 'update' ]]; then
-		case "${LANG}" in
-			*)   COMPLETED="Prefix update to v${VERSION} complete"
-		esac
+	if [[ "$1" == 'u' ]]; then
+		log ok "Prefix update to v${VERSION} complete"
 	else
-		case "${LANG}" in
-			ja*) COMPLETED="Wine prefixは初期化され、コナステで使用できるようになりました" ;;
-			*)   COMPLETED="Wine prefix has been initialized and is ready to use for Konaste" ;;
-		esac
+		log ok "Wine prefix has been initialized and is ready to use for Konaste"
 	fi
-
-	log ok "${COMPLETED}" >&2
 }
 
 launch_game() {
@@ -649,15 +718,15 @@ launch_game() {
 		export DXVK_LOG_LEVEL='error' # Cut down on DXVK messages in your terminal
 	fi
 
-	# Due to how Wayland is coded, it causes IIDX INFINITAS to fail to find a suitable display mode if your refresh rate
-	# is set to anything other than 60 or 120Hz, so this warning is absolutely necessary.
-	if [[ "$toPlay" == 'iidx' && "$XDG_SESSION_TYPE" == 'wayland' ]]; then
-		IIDX_WAYLAND_WARNING="You appear to be on a Wayland session provided by ${XDG_CURRENT_DESKTOP}. If you are using a refresh rate above 60Hz"
+	# Due to how Wayland is coded, it may cause games like IIDX to fail to initialize the display
+	# because it can't find a suitable refresh rate.
+	if [[ $useGamescope -ne 1 && "$XDG_SESSION_TYPE" == 'wayland' ]]; then
+		WAYLAND_WARNING="You appear to be on a Wayland session provided by ${XDG_CURRENT_DESKTOP}. Some games may not be able to initialize the display because Wayland only allows Wine to utilize the refresh rate your display is currently set to. Before clicking <b>OK</b>, ensure that your display's refresh rate is set to <b>60Hz</b> or <b>120Hz</b> (if supported by the game)."
 		"${ZENITY}" --warning \
 			--title "Wayland Warning" \
 			--width 450 \
 			--extra-button "Don't Show Again" \
-			--text "${IIDX_WAYLAND_WARNING}" 2>/dev/null
+			--text "${WAYLAND_WARNING}" 2>/dev/null
 
 		if [[ $? -ne 0 ]]; then
 			echo 'iidx_wayland_warning' >> "${WINEPREFIX}"/.ignoredwarns
@@ -666,32 +735,39 @@ launch_game() {
 		unset IIDX_WAYLAND_WARNING
 	fi
 
-	if [[ $noLoopback -ne 1 ]]; then
-		# The BEMANI games require a loopback device for audio to work.
-		# Bomber Girl uses a proper game engine (Unity) and doesn't need such workarounds.
-		# Thanks for making things difficult, konmai!
-		if [[ "$toPlay" != 'bombergirl' ]]; then
-			[[ -z "${PW_LOOPBACK}" ]] && log error "Missing PipeWire executable: pw-loopback" && exit 1
-			[[ -z "${PACTL}" ]] && log error "Missing dependency: libpulse" && exit 1
-
-			current_samplerate=$($PACTL info | grep -Eo '[0-9]{4,}Hz' | tr -dc '[:digit:]' ) # this is probably inefficient, but at this point, i don't care
-			if [[ "$current_samplerate" -ne 44100 ]]; then
-				log warning "Audio sample rate detected at ${current_samplerate}Hz. Enabling loopback device..."
-				"${PW_LOOPBACK}" -m '[ FL FR ]' --capture-props='media.class=Audio/Sink node.name=konaste node.description=Konaste audio.rate=44100' &
-				export LOOPBACK_PID=$!
-				export PULSE_SINK=konaste
-				log info "PipeWire loopback device created as PID $LOOPBACK_PID"
-			else
-				log info "Audio sample rate detected at 44100Hz. Not creating loopback device..."
-			fi
-			unset current_samplerate
+	# beatmania IIDX INFINITAS & SDVX EXCEED GEAR are the only two games that require a virtual
+	# audio output configured with a sample rate of 44100Hz to work.
+	if [[ "$toPlay" == 'iidx' || "$toPlay" == 'sdvx' ]]; then
+		if [[ $loopbackMode -eq 0 ]]; then
+			log warning "Loopback creation disabled; expect issues!"
+		else
+			create_loopback_device
 		fi
-	else
-		[[ "$toPlay" != 'bombergirl' ]] && log warning "--disable-loopback flag specified! You may not have audio while playing $(get_title)!"
+	elif [[ $loopbackMode -eq 2 ]]; then
+		create_loopback_device
+	fi
+
+	if [[ $useGamescope -eq 1 ]]; then
+		declare -a GAMESCOPE_PARAMS=( "${GAMESCOPE}" )
+		# NOTE: The parameters specified here are based on each game's minimum requirements.
+		case "$toPlay" in
+			iidx)       GAMESCOPE_PARAMS+=( -w 1920 -h 1080 -r 120 ) ;;
+			sdvx)       GAMESCOPE_PARAMS+=( -w 1080 -h 1920 -r 120 ) ;;
+			gitadora)   GAMESCOPE_PARAMS+=( -w 1920 -h 1080 -r 60 )  ;;
+			bombergirl) GAMESCOPE_PARAMS+=( -w 1920 -h 1080 -r 60 )  ;;
+			ddr)        GAMESCOPE_PARAMS+=( -w 1280 -h 720 -r 120 )  ;;
+			nostalgia)  GAMESCOPE_PARAMS+=( -w 1280 -h 720 -r 60 )   ;;
+			popn)       GAMESCOPE_PARAMS+=( -w 1280 -h 720 -r 60 )   ;;
+		esac
+
+		GAMESCOPE_PARAMS+=( -S fit --immediate-flips -- )
+		launchParams+=( "${GAMESCOPE_PARAMS[@]}" )
 	fi
 
 	launchParams+=( "${WINE}" start '/high' '/wait' )
 	[[ $useWineVD -eq 1 ]] && launchParams+=( explorer '/desktop=Konaste,1920x1080' )
+
+	unset useGamescope loopbackMode
 
 	# And thus, we have arrived at the point where we start the game.
 	LANG='ja_JP.UTF-8' "${launchParams[@]}" "${launcher}" "${launchUri}"
@@ -717,7 +793,7 @@ install_game() {
 
 	installer="$(get_game_information installer)"
 	dir_title="$(get_game_information dirtitle)"
-	simplename="$(get_game_information simple)" # forgot this LOL
+	simplename="$(get_game_information simple)"
 
 	cd "${WINEPREFIX}/drive_c"
 
@@ -815,9 +891,9 @@ main() {
 	fi
 
 	# Checks the version of Wine in use to make sure it's based on 9.0 or later
-	# KONASTE_SKIP_WINE_CHECK=1 ignores this
-	if [[ $KONASTE_SKIP_WINE_CHECK -ne 1 ]]; then
-		local _wineVer=$("${WINE}" --version | grep -Eo '[0-9]{1,}\.[0-9]{1,}')
+	# KL_SKIP_WINE_CHECK=1 ignores this
+	if [[ $KL_SKIP_WINE_CHECK -ne 1 ]]; then
+		local _wineVer=$(get_wine_version)
 
 		if [[ $(cut -d'.' -f1 <<< "${_wineVer}") -lt 9 ]]; then
 			# the konaste games do not launch on builds of wine before 9.0
@@ -845,50 +921,62 @@ main() {
 		log warning "KONASTE_SKIP_WINE_CHECK exported; skipping Wine check..."
 	fi
 
-	unset _wineVer
+	unset _wineVer KL_SKIP_WINE_CHECK
 
 	parse_flags "$@"
 
-	export WINEPREFIX="${DEFAULT_PREFIX_LOCATION}"
-	export WINEDLLOVERRIDES="mshtml=d;winemenubuilder.exe=d"
+	export WINEPREFIX="${WINEPREFIX:-${DEFAULT_PREFIX_LOCATION}}"
+	export _WINEPREFIX="${WINEPREFIX}"
+	export WINEDLLOVERRIDES="mshtml=d;winemenubuilder.exe=d;${WINEDLLOVERRIDES}"
+
+	if [[ -L "${WINEPREFIX}" ]]; then
+		log warning "Prefix location is a symlink; getting real path..."
+		export WINEPREFIX=$(realpath -- "${WINEPREFIX}")
+	fi
 
 	if [[ ! -e "${WINEPREFIX}" || ! -f "${WINEPREFIX}/system.reg" ]]; then
 		if [[ "$cmd" == 'init' ]]; then
 			prepare_wineprefix
 			exit
-		elif [[ "$TERM" == 'dumb' ]]; then
+		else
 			"${ZENITY}" --question \
 				--width 300 \
-				--title "No Wine prefix Found" \
+				--title "Create new Wine Prefix?" \
 				--text "In order to use Konaste Linux, a Wine prefix must be created. Do you want to create one now?" 2>/dev/null
 			if [[ $? -eq 0 ]]; then
 				prepare_wineprefix
 			else
 				exit 1
 			fi
+		fi
+	else
+		cd "${WINEPREFIX}"
+		if [[ ! -d .konastelinux ]]; then
+			log warning "Wine prefix exists but has not been set up for use with Konaste"
+			"${ZENITY}" --question \
+				--width 400 \
+				--title "Use this Wine prefix?" \
+				--text "Konaste Linux has found an existing Wine prefix at <tt>${_WINEPREFIX//${HOME}/\~}</tt>, but it has not been configured for use with Konaste Linux. Would you like to initialize this prefix?\n\n<b>WARNING:</b> This process will install required runtimes and add/change registry keys to this prefix, <u><i>which can break other programs that are ran within this prefix</i></u>. It is <b>STRONGLY RECOMMENDED</b> that you back up this prefix before continuing."
+			if [[ $? -eq 0 ]]; then
+				prepare_wineprefix
+			else
+				exit 1
+			fi
 		else
-			log error "Wine prefix has not been initialized"
-			echo -e "Run \033[1m$(basename -- $0) init\033[0m to initialize the prefix"
-			exit 1
+			if [[ "$(cat .konastelinux/klver)" != "${VERSION}" ]]; then
+				log info "Updating prefix for use with Konaste Linux v${VERSION}..."
+				prepare_wineprefix u
+			else
+				log info "Prefix is up to date (v${VERSION})"
+			fi
 		fi
 	fi
 
-	if [[ -n "$cmd" ]]; then # If $cmd is set, run something here
-		case "$cmd" in
-			init|update) prepare_wineprefix ;;
-			*) ;;
-		esac
-
-		exit
+	if [[ "$cmd" == 'update' ]]; then # If $cmd is set, run something here
+		prepare_wineprefix u
+		exit $?
 	else # Run the game.
-		local _klver=$(cat "${WINEPREFIX}"/.klver || true)
-		if [[ "$_klver" != "${VERSION}" ]]; then
-			log info "Updating prefix to v${VERSION} from ${_klVer:-unknown}..."
-			prepare_wineprefix
-		else
-			log info "Prefix is up-to-date (v${VERSION})"
-		fi
-
+		echo $("${WINE}" --version) > "${WINEPREFIX}"/.konastelinux/winever
 		launcher="$(get_launcher_for_game)"
 		if [[ -z "$launcher" ]]; then
 			log error "$(get_title) is not installed"

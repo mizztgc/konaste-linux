@@ -1,5 +1,7 @@
 #!/bin/bash
 
+_tempDir=$(mktemp -d)
+
 # change pwd to the directory the script is in
 cd "$(dirname -- $(realpath -- $0))"
 
@@ -201,9 +203,14 @@ for g in "${toInstall[@]}"; do
 	install -Dm644 src/uri/"${mimeName}" "${mimeDir}/packages/${mimeName}"
 	# If running as a local user, change the Exec line in the desktop files to the
 	# value of $binDir.
-	# If there's a better way of doing this, I'd like to know.
-	[[ $(id -u) -ne 0 ]] && sed -i 's:^Exec=:Exec='"${binDir}"'/:' src/apps/"${desktopName}"
-	install -Dm644 src/apps/"${desktopName}" "${appDir}/${desktopName}"
+	if [[ $EUID -ne 0 ]]; then
+		cp --dereference src/apps/"${desktopName}" "${_tempDir}"/"${desktopName}"
+		sed -i 's:^Exec=:Exec='"${binDir}"'/:' "${_tempDir}"/"${desktopName}"
+		install -Dm644 "${_tempDir}"/"${desktopName}" "${appDir}/${desktopName}"
+	else
+		install -Dm644 src/apps/"${desktopName}" "${appDir}/${desktopName}"
+	fi
+
 	unset desktopName mimeName
 
 	# And finally, the small launch script for the game.
