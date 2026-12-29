@@ -191,6 +191,8 @@ function parse_flags() {
 		esac
 
 		unset KL_LOOPBACK_MODE
+	else
+		loopbackMode=1
 	fi
 }
 
@@ -721,7 +723,7 @@ launch_game() {
 	# Due to how Wayland is coded, it may cause games like IIDX to fail to initialize the display
 	# because it can't find a suitable refresh rate.
 	if [[ $useGamescope -ne 1 && "$XDG_SESSION_TYPE" == 'wayland' ]]; then
-		WAYLAND_WARNING="You appear to be on a Wayland session provided by ${XDG_CURRENT_DESKTOP}. Some games may not be able to initialize the display because Wayland only allows Wine to utilize the refresh rate your display is currently set to. Before clicking <b>OK</b>, ensure that your display's refresh rate is set to <b>60Hz</b> or <b>120Hz</b> (if supported by the game)."
+		WAYLAND_WARNING="Konaste Linux has detected that it is running within a Wayland session. Some games may not be able to initialize the display because Wayland only allows Wine to utilize the refresh rate your display is currently set to. Before clicking <b>OK</b>, ensure that your display's refresh rate is set to <b>60Hz</b> or <b>120Hz</b> (if supported by the game)."
 		"${ZENITY}" --warning \
 			--title "Wayland Warning" \
 			--width 450 \
@@ -951,23 +953,25 @@ main() {
 		fi
 	else
 		cd "${WINEPREFIX}"
-		if [[ ! -d .konastelinux ]]; then
-			log warning "Wine prefix exists but has not been set up for use with Konaste"
-			"${ZENITY}" --question \
-				--width 400 \
-				--title "Use this Wine prefix?" \
-				--text "Konaste Linux has found an existing Wine prefix at <tt>${_WINEPREFIX//${HOME}/\~}</tt>, but it has not been configured for use with Konaste Linux. Would you like to initialize this prefix?\n\n<b>WARNING:</b> This process will install required runtimes and add/change registry keys to this prefix, <u><i>which can break other programs that are ran within this prefix</i></u>. It is <b>STRONGLY RECOMMENDED</b> that you back up this prefix before continuing."
-			if [[ $? -eq 0 ]]; then
-				prepare_wineprefix
+		if [[ "$cmd" != 'update' ]]; then
+			if [[ ! -d .konastelinux ]]; then
+				log warning "Wine prefix exists but has not been set up for use with Konaste"
+				"${ZENITY}" --question \
+					--width 400 \
+					--title "Use this Wine prefix?" \
+					--text "Konaste Linux has found an existing Wine prefix at <tt>${_WINEPREFIX//${HOME}/\~}</tt>, but it has not been configured for use with Konaste Linux. Would you like to initialize this prefix?\n\n<b>WARNING:</b> This process will install required runtimes and add/change registry keys to this prefix, <u><i>which can break other programs that are ran within this prefix</i></u>. It is <b>STRONGLY RECOMMENDED</b> that you back up this prefix before continuing."
+				if [[ $? -eq 0 ]]; then
+					prepare_wineprefix
+				else
+					exit 1
+				fi
 			else
-				exit 1
-			fi
-		else
-			if [[ "$(cat .konastelinux/klver)" != "${VERSION}" ]]; then
-				log info "Updating prefix for use with Konaste Linux v${VERSION}..."
-				prepare_wineprefix u
-			else
-				log info "Prefix is up to date (v${VERSION})"
+				if [[ "$(cat .konastelinux/klver)" != "${VERSION}" ]]; then
+					log info "Updating prefix for use with Konaste Linux v${VERSION}..."
+					prepare_wineprefix u
+				else
+					log info "Prefix is up to date (v${VERSION})"
+				fi
 			fi
 		fi
 	fi
