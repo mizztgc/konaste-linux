@@ -723,18 +723,20 @@ launch_game() {
 	# Due to how Wayland is coded, it may cause games like IIDX to fail to initialize the display
 	# because it can't find a suitable refresh rate.
 	if [[ $useGamescope -ne 1 && "$XDG_SESSION_TYPE" == 'wayland' ]]; then
-		WAYLAND_WARNING="Konaste Linux has detected that it is running within a Wayland session. Some games may not be able to initialize the display because Wayland only allows Wine to utilize the refresh rate your display is currently set to. Before clicking <b>OK</b>, ensure that your display's refresh rate is set to <b>60Hz</b> or <b>120Hz</b> (if supported by the game)."
-		"${ZENITY}" --warning \
-			--title "Wayland Warning" \
-			--width 450 \
-			--extra-button "Don't Show Again" \
-			--text "${WAYLAND_WARNING}" 2>/dev/null
+		if [[ ! $(cat "${WINEPREFIX}"/.konastelinux/ignoredwarns | grep -q 'wayland_warning') ]]; then
+			WAYLAND_WARNING="Konaste Linux has detected that it is running within a Wayland session. Some games may not be able to initialize the display because Wayland only allows Wine to utilize the refresh rate your display is currently set to. Before clicking <b>OK</b>, ensure that your display's refresh rate is set to <b>60Hz</b> or <b>120Hz</b> (if supported by the game)."
+			"${ZENITY}" --warning \
+				--title "Wayland Warning" \
+				--width 450 \
+				--extra-button "Don't Show Again" \
+				--text "${WAYLAND_WARNING}" 2>/dev/null
 
-		if [[ $? -ne 0 ]]; then
-			echo 'iidx_wayland_warning' >> "${WINEPREFIX}"/.ignoredwarns
-			log info "Wayland warning for beatmania IIDX INFINITAS will not be shown again."
+			if [[ $? -ne 0 ]]; then
+				echo 'wayland_warning' >> "${WINEPREFIX}"/.konastelinux/ignoredwarns
+				log info "Wayland warning for beatmania IIDX INFINITAS will not be shown again."
+			fi
+			unset WAYLAND_WARNING
 		fi
-		unset IIDX_WAYLAND_WARNING
 	fi
 
 	# beatmania IIDX INFINITAS & SDVX EXCEED GEAR are the only two games that require a virtual
